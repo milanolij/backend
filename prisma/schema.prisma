@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  pool
+  lifeguard
+  admin
+}
+
+enum BrevetType {
+  hoger_redder
+  basisredder
+}
+
+enum BrevetStatus {
+  in_behandeling
+  geverifieerd
+  verlopen
+  afgekeurd
+}
+
+enum Weekday {
+  ma
+  di
+  wo
+  do
+  vr
+  za
+  zo
+}
+
+enum CallOutReason {
+  tekort
+  ziekte
+  drukte
+  anders
+}
+
+enum CallOutStatus {
+  open
+  bevestigd
+  geannuleerd
+  verlopen
+}
+
+enum ResponseStatus {
+  uitgenodigd
+  geaccepteerd
+  geweigerd
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  wachtwoord    String
+  naam          String
+  telefoon      String
+  role          Role
+  aangemaakt_op DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  lifeguardProfile LifeguardProfile?
+  pool             Pool?
+  pushTokens       PushToken[]
+
+  @@map("users")
+}
+
+model PushToken {
+  id         String   @id @default(uuid())
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  token      String   @unique
+  platform   String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([user_id])
+  @@map("push_tokens")
+}
+
+model LifeguardProfile {
+  id                String   @id @default(uuid())
+  user_id           String   @unique
+  user              User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  woonplaats        String
+  latitude          Float
+  longitude         Float
+  actiestraal_km    Int      @default(10)
+  beschikbare_dagen Weekday[]
+
+  brevetten         Brevet[]
+  responses         CallOutResponse[]
+
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  @@map("lifeguard_profiles")
+}
+
+model Brevet {
+  id                String       @id @default(uuid())
+  lifeguard_id      String
+  lifeguard         LifeguardProfile @relation(fields: [lifeguard_id], references: [id], onDelete: Cascade)
+
+  type              BrevetType
+  bestand_url       String
+  vervaldatum       DateTime
+  status            BrevetStatus @default(in_behandeling)
+
+  geverifieerd_door String?
+  geverifieerd_op   DateTime?
+
+  aangemaakt_op     DateTime     @default(now())
+  updated_at        DateTime     @updatedAt
+
+  @@index([lifeguard_id])
+  @@map("brevetten")
+}
+
+model Pool {
+  id             String   @id @default(uuid())
+  user_id        String   @unique
+  user           User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  naam           String
+  adres          String
+  latitude       Float
+  longitude      Float
+  max_diepte_m   Decimal  @db.Decimal(4, 2)
+  oppervlakte_m2 Decimal  @db.Decimal(8, 2)
+
+  callOuts       CallOut[]
+
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  @@map("pools")
+}
+
+model CallOut {
+  id                   String        @id @default(uuid())
+  pool_id              String
+  pool                 Pool          @relation(fields: [pool_id], references: [id], onDelete: Cascade)
+
+  reden                CallOutReason
+  aantal_redders_nodig Int           @default(1)
+  vereist_brevet_type  BrevetType
+  start_tijd           DateTime
+  eind_tijd            DateTime
+  vergoeding           Decimal       @db.Decimal(8, 2)
+  status               CallOutStatus @default(open)
+
+  responses            CallOutResponse[]
+
+  aangemaakt_op        DateTime      @default(now())
+  updated_at            DateTime     @updatedAt
+
+  @@index([pool_id])
+  @@index([status])
+  @@map("callouts")
+}
+
+model CallOutResponse {
+  id            String         @id @default(uuid())
+  callout_id    String
+  callout       CallOut        @relation(fields: [callout_id], references: [id], onDelete: Cascade)
+
+  lifeguard_id  String
+  lifeguard     LifeguardProfile @relation(fields: [lifeguard_id], references: [id], onDelete: Cascade)
+
+  status        ResponseStatus @default(uitgenodigd)
+  gereageerd_op DateTime?
+
+  created_at    DateTime       @default(now())
+
+  @@unique([callout_id, lifeguard_id])
+  @@index([callout_id])
+  @@index([lifeguard_id])
+  @@map("callout_responses")
+}

@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+coverage/
+
+# env
+.env
+.env.test
+.env.*.local
+
+# logs
+npm-debug.log*
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# prisma
+prisma/*.db

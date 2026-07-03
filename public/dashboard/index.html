@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Reddersnet — Admin: brevetverificatie</title>
+<style>
+  :root {
+    --groen: #1a7f37;
+    --geel: #b08800;
+    --rood: #cf222e;
+    --grijs: #6e7781;
+    --border: #d0d7de;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    background: #f6f8fa;
+    color: #1f2328;
+  }
+  header {
+    background: #0d1117;
+    color: white;
+    padding: 16px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+  .card {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+  }
+  #login-section { max-width: 360px; margin: 60px auto; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  input, select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 14px;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 14px;
+    font-size: 14px;
+    background: white;
+  }
+  button.primary { background: #1f883d; color: white; border-color: #1f883d; }
+  button.danger { background: white; color: var(--rood); border-color: var(--rood); }
+  button.danger:hover { background: #fff1f0; }
+  button.primary:hover { background: #1a7735; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #login-error, #error-banner {
+    display: none;
+    background: #fff1f0;
+    border: 1px solid var(--rood);
+    color: var(--rood);
+    padding: 10px 14px;
+    border-radius: 6px;
+    margin-bottom: 16px;
+    font-size: 14px;
+  }
+  .toolbar { display: flex; gap: 12px; align-items: end; margin-bottom: 16px; }
+  .toolbar > div { flex: 0 0 auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; color: var(--grijs); }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .badge.geldig { background: #dafbe1; color: var(--groen); }
+  .badge.bijna_verlopen { background: #fff8c5; color: var(--geel); }
+  .badge.verlopen { background: #ffebe9; color: var(--rood); }
+  .badge.afgekeurd { background: #ffebe9; color: var(--rood); }
+  .badge.in_behandeling { background: #eaeef2; color: var(--grijs); }
+  .acties { display: flex; gap: 8px; flex-wrap: wrap; }
+  #empty-state { padding: 24px; text-align: center; color: var(--grijs); display: none; }
+  #logout-btn { background: transparent; border-color: #444; color: white; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Reddersnet — Brevetverificatie</h1>
+  <button id="logout-btn" style="display:none;" onclick="logout()">Uitloggen</button>
+</header>
+
+<main>
+  <section id="login-section" class="card">
+    <h2>Inloggen (admin)</h2>
+    <div id="login-error"></div>
+    <label for="email">E-mailadres</label>
+    <input id="email" type="email" autocomplete="username" />
+    <label for="wachtwoord">Wachtwoord</label>
+    <input id="wachtwoord" type="password" autocomplete="current-password" />
+    <button class="primary" style="margin-top:16px; width:100%;" onclick="login()">Inloggen</button>
+  </section>
+
+  <section id="dashboard-section" class="card" style="display:none;">
+    <div id="error-banner"></div>
+    <div class="toolbar">
+      <div>
+        <label for="status-filter">Status</label>
+        <select id="status-filter" onchange="loadBrevetten()">
+          <option value="in_behandeling">In behandeling</option>
+          <option value="geverifieerd">Geverifieerd</option>
+          <option value="afgekeurd">Afgekeurd</option>
+          <option value="verlopen">Verlopen</option>
+          <option value="">Alle</option>
+        </select>
+      </div>
+      <div><button onclick="loadBrevetten()">Vernieuwen</button></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Redder</th>
+          <th>Contact</th>
+          <th>Type</th>
+          <th>Vervaldatum</th>
+          <th>Status</th>
+          <th>Geüpload op</th>
+          <th>Acties</th>
+        </tr>
+      </thead>
+      <tbody id="brevetten-body"></tbody>
+    </table>
+    <div id="empty-state">Geen brevetten gevonden voor deze filter.</div>
+  </section>
+</main>
+
+<script>
+  let token = null;
+  let role = null;
+
+  function showLoginError(message) {
+    const el = document.getElementById('login-error');
+    el.textContent = message;
+    el.style.display = 'block';
+  }
+
+  function showError(message) {
+    const el = document.getElementById('error-banner');
+    el.textContent = message;
+    el.style.display = 'block';
+  }
+
+  function clearErrors() {
+    document.getElementById('login-error').style.display = 'none';
+    document.getElementById('error-banner').style.display = 'none';
+  }
+
+  async function login() {
+    clearErrors();
+    const email = document.getElementById('email').value.trim();
+    const wachtwoord = document.getElementById('wachtwoord').value;
+
+    if (!email || !wachtwoord) {
+      showLoginError('Vul e-mailadres en wachtwoord in.');
+      return;
+    }
+
+    try {
+      const res = await fetch('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, wachtwoord }),
+      });
+      const body = await res.json();
+
+      if (!res.ok) {
+        showLoginError(body.message || 'Inloggen mislukt.');
+        return;
+      }
+
+      if (body.user.role !== 'admin') {
+        showLoginError('Dit account heeft geen adminrechten.');
+        return;
+      }
+
+      token = body.access_token;
+      role = body.user.role;
+      document.getElementById('login-section').style.display = 'none';
+      document.getElementById('dashboard-section').style.display = 'block';
+      document.getElementById('logout-btn').style.display = 'inline-block';
+      loadBrevetten();
+    } catch (err) {
+      showLoginError('Kon geen verbinding maken met de server.');
+    }
+  }
+
+  function logout() {
+    token = null;
+    role = null;
+    document.getElementById('wachtwoord').value = '';
+    document.getElementById('dashboard-section').style.display = 'none';
+    document.getElementById('logout-btn').style.display = 'none';
+    document.getElementById('login-section').style.display = 'block';
+  }
+
+  async function authorizedFetch(url, options) {
+    const res = await fetch(url, {
+      ...options,
+      headers: {
+        ...(options && options.headers),
+        Authorization: 'Bearer ' + token,
+      },
+    });
+    if (res.status === 401) {
+      showError('Sessie verlopen, log opnieuw in.');
+      logout();
+      throw new Error('unauthorized');
+    }
+    return res;
+  }
+
+  function statusLabel(status) {
+    const labels = {
+      geldig: 'Geldig',
+      bijna_verlopen: 'Bijna verlopen',
+      verlopen: 'Verlopen',
+      afgekeurd: 'Afgekeurd',
+      in_behandeling: 'In behandeling',
+    };
+    return labels[status] || status;
+  }
+
+  async function loadBrevetten() {
+    clearErrors();
+    const status = document.getElementById('status-filter').value;
+    const url = '/admin/brevetten' + (status ? '?status=' + encodeURIComponent(status) : '');
+
+    try {
+      const res = await authorizedFetch(url);
+      const body = await res.json();
+
+      if (!res.ok) {
+        showError(body.message || 'Kon brevetten niet ophalen.');
+        return;
+      }
+
+      renderTable(body);
+    } catch (err) {
+      if (err.message !== 'unauthorized') {
+        showError('Kon geen verbinding maken met de server.');
+      }
+    }
+  }
+
+  function renderTable(brevetten) {
+    const tbody = document.getElementById('brevetten-body');
+    tbody.innerHTML = '';
+    document.getElementById('empty-state').style.display = brevetten.length === 0 ? 'block' : 'none';
+
+    for (const brevet of brevetten) {
+      const tr = document.createElement('tr');
+
+      const acties = brevet.status === 'in_behandeling'
+        ? `<button class="primary" onclick="updateStatus('${brevet.id}', 'geverifieerd')">Goedkeuren</button>
+           <button class="danger" onclick="updateStatus('${brevet.id}', 'afgekeurd')">Afkeuren</button>`
+        : '';
+
+      tr.innerHTML = `
+        <td>${escapeHtml(brevet.lifeguard.naam)}<br><small>${escapeHtml(brevet.lifeguard.woonplaats)}</small></td>
+        <td>${escapeHtml(brevet.lifeguard.email)}<br><small>${escapeHtml(brevet.lifeguard.telefoon)}</small></td>
+        <td>${brevet.type === 'hoger_redder' ? 'Hoger redder' : 'Basisredder'}</td>
+        <td>${new Date(brevet.vervaldatum).toLocaleDateString('nl-BE')}</td>
+        <td><span class="badge ${brevet.weergave_status}">${statusLabel(brevet.weergave_status)}</span></td>
+        <td>${new Date(brevet.aangemaakt_op).toLocaleDateString('nl-BE')}</td>
+        <td class="acties">
+          <button onclick="viewFile('${brevet.id}')">Bekijk bestand</button>
+          ${acties}
+        </td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  async function updateStatus(id, status) {
+    clearErrors();
+    try {
+      const res = await authorizedFetch('/admin/brevetten/' + id + '/status', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const body = await res.json();
+
+      if (!res.ok) {
+        showError(body.message || 'Bijwerken van status mislukt.');
+        return;
+      }
+
+      loadBrevetten();
+    } catch (err) {
+      if (err.message !== 'unauthorized') {
+        showError('Kon geen verbinding maken met de server.');
+      }
+    }
+  }
+
+  async function viewFile(id) {
+    clearErrors();
+    try {
+      const res = await authorizedFetch('/brevetten/' + id + '/download-url');
+      const body = await res.json();
+
+      if (!res.ok) {
+        showError(body.message || 'Kon bestand niet openen.');
+        return;
+      }
+
+      window.open(body.url, '_blank', 'noopener');
+    } catch (err) {
+      if (err.message !== 'unauthorized') {
+        showError('Kon geen verbinding maken met de server.');
+      }
+    }
+  }
+
+  function escapeHtml(value) {
+    const div = document.createElement('div');
+    div.textContent = value;
+    return div.innerHTML;
+  }
+</script>
+
+</body>
+</html>
