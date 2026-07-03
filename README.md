@@ -149,9 +149,13 @@ Echte pushmeldingen (FCM), mobiele app (React Native/Expo — het brondocument b
 ### Eenmalige credential-setup (Firebase/APNs/EAS)
 
 1. `npx expo login` + `eas init` (vanuit `app/`) → schrijft `extra.eas.projectId` in `app/app.json`.
-2. **Android**: nieuw Firebase-project → Android-app toevoegen (package `be.reddersnet.app`) → Cloud Messaging API (V1) → Project Settings → Service Accounts → nieuwe private key (JSON) → `eas credentials` (Android → Push Notifications) → upload dat JSON-bestand. Geen `google-services.json` nodig in de repo — dat geldt enkel bij rechtstreeks native Firebase SDK-gebruik.
+2. **Android**: nieuw Firebase-project → Android-app toevoegen (package `be.reddersnet.app`) → Cloud Messaging API (V1) → Project Settings → Service Accounts → nieuwe private key (JSON) downloaden. Twee plekken waar dit bestand naartoe moet, beide bleken in de praktijk nodig (niet optioneel):
+   - Upload het als **"FCM V1 service account key"** onder `https://expo.dev/accounts/<account>/projects/<project>/credentials` → Android → applicatie-identifier → **Service credentials**. **Doe dit via het expo.dev-dashboard in de browser, niet via de interactieve `eas credentials`-CLI** — die CLI-flow bleek onbetrouwbaar (de upload leek te slagen zonder foutmelding, maar de key werd niet daadwerkelijk opgeslagen, met als gevolg dat elke verzendpoging faalde met `Unable to retrieve the FCM server key`, ondanks een geldig, geregistreerd device-token). Zonder deze stap accepteert Expo's push-API het verzoek niet (ticket-status `error` / `InvalidCredentials`).
+   - **Daarnaast is `google-services.json` (dezelfde Firebase-project-pagina → Android-app → downloaden) ook nodig in `app/`**, gekoppeld via `expo.android.googleServicesFile` in `app.json` — zonder dit bestand initialiseert de native Firebase Cloud Messaging SDK die `expo-notifications` op Android onder de motorkap gebruikt niet (`Default FirebaseApp is not initialized`), zelfs al roept de app zelf nooit rechtstreeks Firebase-API's aan. Dit vereist een nieuwe EAS-build (native config, geen JS-only Fast-Refresh-fix).
 3. **iOS**: Apple Developer-account → Keys → nieuwe APNs-key (.p8) → `eas credentials` (iOS → Push Notifications) → key + Key ID + Team ID invoeren.
 4. `app/eas.json` bevat een `development`-profiel voor een installeerbare EAS dev-client build (nodig omdat Expo Go sinds SDK 53 geen remote pushmeldingen meer ondersteunt op Android).
+
+Live geverifieerd (Fase 9, Android): redder ingelogd op een echte EAS dev-client build → pushrecht toegestaan → `POST /users/me/push-token` registreert een geldig Expo-token → een rechtstreekse testmelding via `expo-server-sdk` kreeg ticket-status `ok` → melding kwam ook echt aan op het toestel.
 
 ## Buiten scope voor Fase 9
 
